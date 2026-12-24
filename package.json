@@ -1,0 +1,14 @@
+{
+  "name": "danmaku-wall",
+  "version": "1.0.0",
+  "private": true,
+  "description": "普泰法尔 2026 新春年会 · 弹幕上墙（服务器版）；幸运抽奖见 lottery.html（独立单文件）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.3",
+    "xlsx": "^0.18.5"
+  }
+}

@@ -1,0 +1,1313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>年会抽奖 · 头像墙</title>
+<style id="fontStyles">/*__FONTS_CSS__*/</style>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Noto Sans SC", "PingFang SC", sans-serif;
+    color: #ffe9c9; background: #2a0b12;
+    user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  .title-font { font-family: "TitleFont", "Noto Sans SC", serif; }
+
+  /* ===== 背景 ===== */
+  #bg { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; }
+  #bg::before {
+    content: ""; position: absolute; inset: 0;
+    background:
+      radial-gradient(70% 55% at 18% 86%, rgba(255,90,60,0.22), transparent 62%),
+      radial-gradient(55% 46% at 86% 16%, rgba(255,150,70,0.13), transparent 60%);
+    animation: glowBreathe 9s ease-in-out infinite;
+  }
+  @keyframes glowBreathe { 0%, 100% { opacity: 0.65; } 50% { opacity: 1; } }
+  #bg::after {
+    content: ""; position: absolute; inset: 0;
+    background: radial-gradient(120% 90% at 50% 45%, transparent 40%, rgba(10,2,4,0.55) 100%);
+  }
+  #bgFx { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+
+  /* ===== 头像墙 / 特效 canvas ===== */
+  #wallCanvas { position: fixed; inset: 0; z-index: 5; opacity: 1; transition: opacity .5s ease, filter .5s ease; }
+  #wallCanvas.blurred { filter: blur(4px) brightness(0.55); }
+  #fxCanvas { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+
+  /* ===== 顶部标题 ===== */
+  #topbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 30; text-align: center;
+    padding: 22px 0 0; pointer-events: none;
+  }
+  #topbar .t-title {
+    font-size: clamp(26px, 2.6vw, 44px); letter-spacing: 4px; color: #ffe6a8;
+    text-shadow: 0 0 20px rgba(247,210,122,0.5), 0 2px 6px rgba(0,0,0,0.5);
+  }
+  #topbar .t-sub { margin-top: 4px; font-size: clamp(11px, 1.1vw, 18px); letter-spacing: 8px; color: rgba(255,233,201,0.6); }
+  #topbar .t-prize {
+    margin-top: 10px; font-size: clamp(14px, 1.4vw, 22px); letter-spacing: 3px; color: #ffd766;
+    text-shadow: 0 0 16px rgba(247,210,122,0.45);
+  }
+
+  /* ===== 侧边栏（常驻奖项） ===== */
+  #sidebar {
+    position: fixed; left: 20px; top: 96px; z-index: 30; width: 176px;
+    transition: transform .45s ease, opacity .45s ease;
+  }
+  #sidebar.hidden { transform: translateX(-210px); opacity: 0; }
+  .sb-title { font-size: 15px; letter-spacing: 4px; color: #ffd766; margin-bottom: 12px; }
+  .sb-item {
+    padding: 13px 16px; margin-bottom: 10px; border-radius: 12px; cursor: pointer;
+    background: rgba(12,6,12,0.55); border: 1px solid rgba(247,210,122,0.28);
+    transition: all .2s;
+  }
+  .sb-item .s-name { font-size: 17px; font-weight: 700; color: #ffe6a8; letter-spacing: 1px; }
+  .sb-item .s-count { margin-top: 3px; font-size: 12px; color: rgba(255,233,201,0.6); }
+  .sb-item:hover { border-color: #ffd766; }
+  .sb-item.active { border-color: #ffe6a8; box-shadow: 0 0 20px rgba(247,210,122,0.3); background: rgba(60,22,28,0.7); }
+  .sb-item.done { opacity: 0.38; cursor: not-allowed; }
+  .sb-item.done .s-name { text-decoration: line-through; }
+
+  /* ===== 中央奖品预览 ===== */
+  #prizePreview {
+    position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: opacity .5s ease, transform .5s ease;
+  }
+  #prizePreview.exiting { opacity: 0; transform: scale(0.96); }
+  .pp-center { position: relative; width: 340px; height: 340px; display: flex; align-items: center; justify-content: center; }
+  .pp-halo {
+    position: absolute; inset: 0; width: 340px; height: 340px; border-radius: 50%;
+    border: 2px solid rgba(247,210,122,0.5);
+    box-shadow: 0 0 50px rgba(247,210,122,0.35), inset 0 0 40px rgba(247,210,122,0.15);
+    animation: haloSpin 12s linear infinite, haloBreathe 3s ease-in-out infinite;
+  }
+  @keyframes haloSpin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+  @keyframes haloBreathe { 0%,100% { box-shadow: 0 0 40px rgba(247,210,122,0.3), inset 0 0 34px rgba(247,210,122,0.12); } 50% { box-shadow: 0 0 70px rgba(247,210,122,0.5), inset 0 0 50px rgba(247,210,122,0.22); } }
+  .pp-img-wrap {
+    position: relative; width: 300px; height: 300px; border-radius: 50%; overflow: hidden;
+    border: 3px solid rgba(247,210,122,0.55); box-shadow: 0 12px 50px rgba(0,0,0,0.5);
+  }
+  .pp-img-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pp-name { margin-top: 22px; font-size: clamp(24px, 2.4vw, 40px); font-weight: 700; letter-spacing: 4px; color: #ffe6a8; }
+  .pp-desc { margin-top: 6px; font-size: clamp(14px, 1.4vw, 22px); color: rgba(255,233,201,0.85); letter-spacing: 1px; }
+  .pp-count { margin-top: 12px; padding: 4px 18px; border-radius: 999px; font-size: 15px; color: #3a0d0d; background: linear-gradient(180deg, #ffd766, #ff9a3d); letter-spacing: 2px; }
+
+  /* ===== 底部控制区 ===== */
+  #controls {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: center; gap: 26px;
+    padding: 20px 40px 30px;
+    background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,0.45));
+  }
+  .side-btn {
+    padding: 12px 22px; font-size: 15px; letter-spacing: 2px; cursor: pointer;
+    border-radius: 999px; color: rgba(255,233,201,0.85);
+    background: rgba(12,6,12,0.55); border: 1px solid rgba(247,210,122,0.3); transition: all .2s;
+  }
+  .side-btn:hover { border-color: #ffd766; color: #fff; }
+  .side-btn.armed { color: #ff8a8a; border-color: #ff6b5e; }
+  #drawBtn {
+    padding: 18px 64px; font-size: 24px; font-weight: 700; letter-spacing: 4px; cursor: pointer;
+    border: none; border-radius: 999px; color: #3a0d0d;
+    background: linear-gradient(180deg, #ffd766, #ff8a3d);
+    box-shadow: 0 8px 30px rgba(255,160,60,0.45);
+    animation: breathe 2.4s ease-in-out infinite; transition: transform .2s;
+  }
+  #drawBtn:hover { transform: scale(1.05); }
+  #drawBtn:disabled { opacity: 0.45; cursor: not-allowed; animation: none; }
+  #drawBtn.stop { background: linear-gradient(180deg, #ff8a8a, #e0453a); box-shadow: 0 8px 30px rgba(255,107,94,0.5); }
+  @keyframes breathe { 0%,100% { box-shadow: 0 8px 30px rgba(255,160,60,0.45); } 50% { box-shadow: 0 8px 46px rgba(255,180,80,0.75); } }
+
+  /* ===== 中奖弹窗 ===== */
+  #popup {
+    position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center;
+    background: rgba(8,2,5,0.62); backdrop-filter: blur(3px);
+  }
+  .pop-card {
+    width: min(680px, 88vw); padding: 34px 40px; border-radius: 22px; text-align: center;
+    background: linear-gradient(160deg, #5a1620, #2a0b12);
+    border: 2px solid rgba(247,210,122,0.5);
+    box-shadow: 0 20px 80px rgba(0,0,0,0.6), 0 0 60px rgba(247,210,122,0.25);
+    animation: popIn .45s cubic-bezier(.2,1.3,.4,1);
+  }
+  @keyframes popIn { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  .pop-title { font-size: 30px; font-weight: 700; letter-spacing: 4px; color: #ffe6a8; }
+  .pop-prize { margin-top: 8px; font-size: 17px; color: #ffd766; letter-spacing: 2px; }
+  .pop-winners { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; }
+  .pop-w { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .pop-w img, .pop-w-av { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; border: 2px solid #ffe6a8; box-shadow: 0 0 22px rgba(247,210,122,0.5); }
+  .pop-w-av { display: flex; align-items: center; justify-content: center; font-size: 32px; color: #3a0d0d; background: linear-gradient(180deg, #ffe6a8, #f7d27a); }
+  .pop-w span { font-size: 18px; color: #fff; }
+  .pop-img-row { margin-top: 22px; display: flex; align-items: center; justify-content: center; gap: 12px; }
+  .pop-img-row img { height: 72px; border-radius: 10px; border: 1px solid rgba(247,210,122,0.4); }
+  .pop-close { margin-top: 26px; padding: 13px 52px; font-size: 18px; font-weight: 700; letter-spacing: 3px; cursor: pointer; border: none; border-radius: 999px; color: #3a0d0d; background: linear-gradient(180deg, #ffd766, #ff9a3d); }
+
+  /* ===== 荣誉榜抽屉 ===== */
+  #drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 65; width: 400px; max-width: 90vw;
+    background: rgba(20,8,14,0.96); border-left: 1px solid rgba(247,210,122,0.3);
+    transform: translateX(100%); transition: transform .4s ease; display: flex; flex-direction: column;
+  }
+  #drawer.open { transform: translateX(0); }
+  #drawer .dr-head { padding: 26px 24px 18px; border-bottom: 1px solid rgba(247,210,122,0.2); display: flex; align-items: center; justify-content: space-between; }
+  #drawer .dr-head h2 { font-size: 22px; letter-spacing: 4px; color: #ffe6a8; }
+  #drawer .dr-close { cursor: pointer; font-size: 22px; color: rgba(255,233,201,0.7); background: none; border: none; }
+  #drawer .dr-body { flex: 1; overflow-y: auto; padding: 16px 24px; }
+  .dr-group { margin-bottom: 20px; }
+  .dr-group-h { font-size: 17px; font-weight: 700; margin-bottom: 10px; letter-spacing: 2px; }
+  .dr-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; background: rgba(247,210,122,0.05); margin-bottom: 6px; }
+  .dr-row img, .dr-row .dr-av { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(247,210,122,0.4); }
+  .dr-row .dr-av { display: flex; align-items: center; justify-content: center; font-size: 17px; color: #3a0d0d; background: linear-gradient(180deg,#ffe6a8,#f7d27a); }
+  .dr-row span { font-size: 16px; color: #fff; }
+  #drawer .dr-foot { padding: 18px 24px; border-top: 1px solid rgba(247,210,122,0.2); }
+  #exportBtn { width: 100%; padding: 13px; font-size: 16px; letter-spacing: 2px; cursor: pointer; border: 1px solid rgba(247,210,122,0.4); border-radius: 12px; color: #ffe6a8; background: rgba(247,210,122,0.08); }
+
+  /* ===== 导入弹窗 ===== */
+  #importModal {
+    position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center;
+    background: rgba(8,2,5,0.7);
+  }
+  .im-card { width: min(640px, 92vw); max-height: 88vh; overflow-y: auto; padding: 28px 30px; border-radius: 18px; background: #2a0b12; border: 1px solid rgba(247,210,122,0.4); }
+  .im-card h2 { font-size: 22px; letter-spacing: 3px; color: #ffe6a8; margin-bottom: 18px; }
+  .im-sec { margin-bottom: 22px; }
+  .im-sec h3 { font-size: 15px; color: #ffd766; margin-bottom: 8px; letter-spacing: 2px; }
+  .im-sec textarea { width: 100%; height: 110px; resize: vertical; border-radius: 10px; border: 1px solid rgba(247,210,122,0.3); background: rgba(0,0,0,0.35); color: #fff; padding: 10px 12px; font-size: 14px; font-family: inherit; }
+  .im-sec .im-note { font-size: 12px; color: rgba(255,233,201,0.5); margin-top: 4px; }
+  .im-sec button { padding: 9px 18px; font-size: 14px; cursor: pointer; border-radius: 10px; border: 1px solid rgba(247,210,122,0.4); color: #ffe6a8; background: rgba(247,210,122,0.08); }
+  .im-actions { display: flex; gap: 12px; justify-content: flex-end; }
+  .im-actions button { padding: 11px 28px; font-size: 15px; cursor: pointer; border-radius: 999px; border: none; color: #3a0d0d; background: linear-gradient(180deg,#ffd766,#ff9a3d); }
+  .im-actions .im-cancel { color: #ffe6a8; background: rgba(0,0,0,0.35); border: 1px solid rgba(247,210,122,0.3); }
+  #imToast { position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%); z-index: 90; padding: 12px 24px; border-radius: 12px; background: rgba(0,0,0,0.85); color: #ffe6a8; border: 1px solid rgba(247,210,122,0.4); opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #imToast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <div id="bg"></div>
+  <canvas id="bgFx"></canvas>
+  <canvas id="wallCanvas"></canvas>
+  <canvas id="fxCanvas"></canvas>
+
+  <div id="topbar">
+    <div class="t-title title-font" id="topTitle"></div>
+    <div class="t-sub" id="topSub"></div>
+    <div class="t-prize" id="topPrize" hidden></div>
+  </div>
+
+  <div id="sidebar">
+    <div class="sb-title">奖 项</div>
+    <div id="sbList"></div>
+  </div>
+
+  <div id="prizePreview" hidden>
+    <div class="pp-center">
+      <div class="pp-halo"></div>
+      <div class="pp-img-wrap"><img id="ppImg" alt=""></div>
+    </div>
+    <div class="pp-name title-font" id="ppName"></div>
+    <div class="pp-desc" id="ppDesc"></div>
+    <div class="pp-count" id="ppCount"></div>
+  </div>
+
+  <div id="controls">
+    <button class="side-btn" id="importBtn">导入名单</button>
+    <button id="drawBtn">开始抽奖</button>
+    <button class="side-btn" id="rollBtn">中奖荣誉榜</button>
+    <button class="side-btn" id="resetBtn">重置</button>
+  </div>
+
+  <div id="popup" hidden>
+    <div class="pop-card">
+      <div class="pop-title title-font">🎉 恭喜中奖</div>
+      <div class="pop-prize" id="popPrize"></div>
+      <div class="pop-winners" id="popWinners"></div>
+      <div class="pop-img-row"><img id="popImg" alt=""></div>
+      <button class="pop-close" id="popClose">继 续</button>
+    </div>
+  </div>
+
+  <div id="drawer">
+    <div class="dr-head"><h2>中奖荣誉榜</h2><button class="dr-close" id="drawerClose">✕</button></div>
+    <div class="dr-body" id="drawerList"></div>
+    <div class="dr-foot"><button id="exportBtn">导出中奖名单 CSV</button></div>
+  </div>
+
+  <div id="importModal" hidden>
+    <div class="im-card">
+      <h2>导入数据</h2>
+      <div class="im-sec">
+        <h3>① 名单（每行一个姓名，或粘贴 Excel 第一列）</h3>
+        <textarea id="imNames" placeholder="李杰&#10;蒋瑞&#10;张霞&#10;…"></textarea>
+        <div class="im-note">也支持上传 CSV：<input type="file" id="imCsv" accept=".csv,text/csv"></div>
+      </div>
+      <div class="im-sec">
+        <h3>② 头像文件夹（按「姓名.jpg」自动匹配）</h3>
+        <button id="imAvatarBtn">选择头像文件夹</button>
+        <input type="file" id="imAvatarInput" webkitdirectory hidden>
+        <div class="im-note">文件名与名单姓名一致即可自动匹配，如 李杰.jpg</div>
+      </div>
+      <div class="im-sec">
+        <h3>③ 奖品图片（按「一等奖.jpg」等文件名匹配）</h3>
+        <button id="imPrizeBtn">选择奖品图片</button>
+        <input type="file" id="imPrizeInput" accept="image/*" multiple hidden>
+      </div>
+      <div class="im-actions">
+        <button class="im-cancel" id="imCancel">取消</button>
+        <button id="imApply">应用名单</button>
+      </div>
+    </div>
+  </div>
+  <div id="imToast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // CONFIG
+  // =====================================================================
+  const CONFIG = {
+    title: '普泰法尔 · 2026 新春年会',
+    subtitle: '幸 运 抽 奖',
+    wall: {
+      gap: 14,               // 卡片间距(px)
+      cardRadius: 10,        // 卡片圆角(px)
+      arcAngle: 0.55,        // 横向圆柱面最大角度(rad，约31.5°，边缘cos≈0.85)
+      sideRowScale: 0.9,     // 第 1/3 行缩放
+      flankGap: 2,           // 三等奖左右中奖卡与中央间隔的列数
+      idleScrollSpeed: 1.2,  // 待机滚动(格/秒)
+    },
+    drawMotion: {
+      spinMaxSpeed: 30,             // 高速滚动(格/秒)
+      spinAccel: 34,                // 加速度(格/秒²)
+      decelerationDuration: 5200,   // 减速总时长(ms)
+      decelCells: 16,               // 减速总格数(前半)
+      crawlCells: 4,                // 减速总格数(后半)
+      focusHoldMs: 500,             // 定格高亮停留(ms)
+      flyDuration: 800,             // 飞向中央时长(ms)
+    },
+    particles: { count: 70 },
+    prizes: [
+      { name: '三等奖', count: 3, perDraw: 3, desc: '待定',       color: '#e89a5a' },
+      { name: '二等奖', count: 2, perDraw: 1, desc: '蓝宝咖啡机', color: '#f5c95c' },
+      { name: '一等奖', count: 1, perDraw: 1, desc: 'Apple Watch series 12', color: '#ff7a5c' },
+    ],
+  };
+
+  const EMBEDDED = /*__EMBEDDED__*/null;
+
+  // =====================================================================
+  // 工具
+  // =====================================================================
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const zhOnly = (s) => String(s || '').replace(/[A-Za-z0-9\s]+/g, '').trim();
+  const mod = (x, n) => ((x % n) + n) % n;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+  const easeOutQuint = (t) => 1 - Math.pow(1 - t, 5);
+  const easeOutQuad = (t) => 1 - (1 - t) * (1 - t);
+  function safeGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+  function safeSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+  function safeJSON(k, fb){ const s = safeGet(k); if (!s) return fb; try { return JSON.parse(s); } catch(e){ return fb; } }
+
+  function svgDataURI(svg) {
+    const bytes = new TextEncoder().encode(svg);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return 'data:image/svg+xml;base64,' + btoa(bin);
+  }
+  const PLACEHOLDER_IMG = svgDataURI(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="280" viewBox="0 0 400 280">' +
+    '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a1f1f"/><stop offset="1" stop-color="#3a0d12"/></linearGradient></defs>' +
+    '<rect width="400" height="280" fill="url(#g)"/>' +
+    '<g transform="translate(200,150)">' +
+    '<rect x="-86" y="-34" width="172" height="106" rx="12" fill="#f7d27a" stroke="#c9a44a" stroke-width="3"/>' +
+    '<rect x="-86" y="-34" width="172" height="30" fill="#ffe6a8"/>' +
+    '<rect x="-9" y="-72" width="18" height="42" fill="#f7d27a" stroke="#c9a44a" stroke-width="2"/>' +
+    '<path d="M-9 -72 C-9 -94 -32 -94 -44 -72 Z" fill="#ff8a8a"/><path d="M9 -72 C9 -94 32 -94 44 -72 Z" fill="#ff8a8a"/>' +
+    '<circle cx="0" cy="64" r="11" fill="#c9a44a"/>' +
+    '</g><text x="200" y="262" text-anchor="middle" font-size="24" fill="#ffe6a8" font-family="sans-serif">奖品</text></svg>'
+  );
+
+  // =====================================================================
+  // 状态
+  // =====================================================================
+  let participants = [];
+  let prizes = [];
+  let selectedPrize = -1;   // 侧边栏选中的奖项（-1 = 未选）
+  let activePrize = -1;     // 正在抽取的奖项
+  let phase = 'idle';       // idle | preview | exiting | spin | decel | focus | fly | revealed
+  let avatarImgs = [];
+
+  const wall = {
+    scroll: 0, speed: 0, mode: 'idle',
+    decelStart: 0, decelFrom: 0, decelTo: 0,
+    winners: [], winnerIdxSet: null, winnerXs: [],
+    focusStart: 0, flyStart: 0, focusTimer: null, flyTimer: null,
+    layout: null, row2Seq: null,
+  };
+
+  let fxParticles = [], fxActive = false;
+  let lastTs = performance.now();
+
+  // =====================================================================
+  // 初始化
+  // =====================================================================
+  const wallCanvas = $('wallCanvas'), wallCtx = wallCanvas.getContext('2d');
+  const fxCanvas = $('fxCanvas'), fxCtx = fxCanvas.getContext('2d');
+  const bgFxCanvas = $('bgFx'), bgFxCtx = bgFxCanvas.getContext('2d');
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    for (const c of [wallCanvas, fxCanvas, bgFxCanvas]) {
+      c.width = Math.floor(window.innerWidth * dpr);
+      c.height = Math.floor(window.innerHeight * dpr);
+      c.style.width = window.innerWidth + 'px';
+      c.style.height = window.innerHeight + 'px';
+    }
+    wallCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bgFxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    wall.layout = computeWall();
+    initBgFx();
+    initCornerFx();
+  }
+  window.addEventListener('resize', resize);
+
+  function seed() {
+    const saved = safeJSON('nl_participants', null);
+    if (saved && saved.length) participants = saved;
+    else participants = (EMBEDDED.participants || []).map(p => ({ name: p.name, avatar: p.avatar }));
+    const savedWinners = safeJSON('nl_winners', {});
+    const savedPrizeImg = safeJSON('nl_prize_images', {});
+    prizes = CONFIG.prizes.map((p) => ({
+      ...p,
+      image: savedPrizeImg[p.name] || (EMBEDDED.prizeImages && EMBEDDED.prizeImages[p.name]) || null,
+      winners: (savedWinners[p.name] || []).map(w => ({ name: w.name, avatar: w.avatar })),
+    }));
+    avatarImgs = participants.map(p => {
+      const img = new Image();
+      if (p.avatar) img.src = p.avatar;
+      return img;
+    });
+    if (EMBEDDED.bg) $('bg').style.backgroundImage = 'url(' + EMBEDDED.bg + ')';
+    $('topTitle').textContent = CONFIG.title;
+    $('topSub').textContent = CONFIG.subtitle;
+    wall.row2Seq = computeRow2Pool();
+    selectedPrize = -1;
+    activePrize = -1;
+  }
+
+  function nextAvailablePrize() {
+    for (let i = 0; i < prizes.length; i++) if (prizes[i].winners.length < prizes[i].count) return i;
+    return -1;
+  }
+  function isWinner(name) {
+    for (const p of prizes) if (p.winners.some(w => w.name === name)) return true;
+    return false;
+  }
+  function computeRow2Pool() {
+    return participants.map((p, i) => i).filter(i => !isWinner(participants[i].name));
+  }
+
+  // ===== 音效 =====
+  let spinAudio = null, winAudio = null;
+  function initAudio() {
+    const s = (EMBEDDED.sounds || {});
+    if (s.spin) { spinAudio = new Audio(s.spin); spinAudio.loop = true; spinAudio.preload = 'auto'; }
+    if (s.win) { winAudio = new Audio(s.win); winAudio.preload = 'auto'; }
+  }
+  function unlockAudio(a) {
+    if (!a) return;
+    try {
+      a.volume = 0;
+      const p = a.play();
+      if (p && p.then) p.then(() => { a.pause(); a.currentTime = 0; a.volume = 1; }).catch(() => {});
+    } catch (e) {}
+  }
+  function playSpinAudio() {
+    if (!spinAudio) return;
+    try { spinAudio.currentTime = 0; spinAudio.volume = 1; const p = spinAudio.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  }
+  function stopSpinAudio() {
+    if (!spinAudio) return;
+    try { spinAudio.pause(); spinAudio.currentTime = 0; } catch (e) {}
+  }
+  function playWinAudio() {
+    if (!winAudio) return;
+    try { winAudio.currentTime = 0; winAudio.volume = 1; const p = winAudio.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  }
+
+  // =====================================================================
+  // 布局：3 行规整水平圆柱曲面墙（无倾斜、无波浪、均匀缩放）
+  // =====================================================================
+  function computeWall() {
+    const W = window.innerWidth, H = window.innerHeight;
+    const topY = 96, bottomY = H - 140;
+    const availH = bottomY - topY;
+    const rowGap = 18;
+    const maxAngle = CONFIG.wall.arcAngle;
+    const base = Math.max(80, Math.min((availH - 2 * rowGap) / 3, 140));
+    const sideBase = base * CONFIG.wall.sideRowScale;
+    // 圆柱：整行视觉中心对齐屏幕中心，中奖卡停在屏幕中央
+    const centerX = W / 2;
+    const spanHalf = W / 2 - 36;
+    const R = spanHalf / Math.sin(maxAngle);
+    const halfArc = R * maxAngle;   // 可见弧长（逻辑坐标）半长
+    const centerY = (topY + bottomY) / 2;
+    return {
+      base, sideBase, centerX, centerY, R, halfArc, maxAngle,
+      row1Y: centerY - base - rowGap, row2Y: centerY, row3Y: centerY + base + rowGap,
+    };
+  }
+
+  // =====================================================================
+  // 头像墙渲染
+  // =====================================================================
+  function roundedRect(ctx, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function coverDraw(ctx, img, x, y, w, h) {
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    if (!iw || !ih) return;
+    const s = Math.max(w / iw, h / ih);
+    ctx.drawImage(img, x + (w - iw * s) / 2, y + (h - ih * s) / 2, iw * s, ih * s);
+  }
+
+  function updateWall(now) {
+    const dt = Math.min(60, now - lastTs) / 1000;
+    lastTs = now;
+    if (wall.mode === 'spin') {
+      wall.speed = Math.min(CONFIG.drawMotion.spinMaxSpeed, wall.speed + CONFIG.drawMotion.spinAccel * dt);
+      wall.scroll += wall.speed * dt;
+    } else if (wall.mode === 'decel') {
+      const total = CONFIG.drawMotion.decelerationDuration;
+      const el = now - wall.decelStart;
+      if (el >= total) {
+        wall.scroll = wall.decelTo;
+        wall.mode = 'focus';
+        startFocus(now);
+      } else {
+        wall.scroll = wall.decelFrom + (wall.decelTo - wall.decelFrom) * easeOutQuad(el / total);
+      }
+    } else if (wall.mode === 'idle') {
+      wall.scroll += CONFIG.wall.idleScrollSpeed * dt;
+    }
+  }
+
+  function renderWall(now) {
+    const W = window.innerWidth, H = window.innerHeight;
+    wallCtx.clearRect(0, 0, W, H);
+    const g = wall.layout;
+    if (!g || !participants.length) return;
+    const focusing = wall.mode === 'focus' || wall.mode === 'fly' || wall.mode === 'done';
+    const winnerSet = wall.winnerIdxSet;
+    const flyT = wall.mode === 'fly' ? Math.min(1, (now - wall.flyStart) / CONFIG.drawMotion.flyDuration) : 1;
+    const focusT = wall.mode === 'focus' ? Math.min(1, (now - wall.focusStart) / 300) : 1;
+
+    for (let r = 0; r < 3; r++) {
+      const isMain = r === 1;
+      const base = isMain ? g.base : g.sideBase;
+      const rowY = r === 0 ? g.row1Y : r === 1 ? g.row2Y : g.row3Y;
+      const dir = isMain ? 1 : -1;    // 第 2 行向右、第 1/3 行向左
+      const spacing = base + CONFIG.wall.gap;
+      const N = isMain ? (wall.row2Seq ? wall.row2Seq.length : 0) : participants.length;
+      if (!N) continue;
+      const s = wall.scroll;
+      const kStart = Math.ceil((dir === -1 ? s - g.halfArc / spacing : -s - g.halfArc / spacing)) - 2;
+      const kEnd = Math.floor((dir === -1 ? s + g.halfArc / spacing : -s + g.halfArc / spacing)) + 2;
+      for (let k = kStart; k <= kEnd; k++) {
+        const u = (dir === -1 ? (k - s) : (k + s)) * spacing;   // 连续位移
+        const ang = u / g.R;
+        const x = g.centerX + g.R * Math.sin(ang);              // 圆柱投影
+        const scale = Math.cos(ang);                            // 随实时 x 平滑缩放
+        const pIdx = isMain ? wall.row2Seq[mod(k, N)] : mod(k, N);
+        const w = base * scale, h = base * scale;
+        const cx = x - w / 2, cy = rowY - h / 2;
+        let alpha = 1, grow = 1, hl = false, blur = false;
+
+        if (focusing && isMain && winnerSet && winnerSet.has(pIdx)) {
+          if (wall.mode === 'focus') { hl = true; grow = 1 + 0.15 * focusT; alpha = 1; }
+          else if (wall.mode === 'fly') { alpha = (1 - flyT) * 0.9; grow = 1 + 0.15 * (1 - flyT); }
+          else { alpha = 0.15; }   // done：已飞走
+        } else if (focusing && wall.winners.length) {
+          alpha = isMain ? 0.32 : 0.5;
+          blur = true;
+        }
+
+        drawCard(pIdx, cx, cy, w, h, alpha, grow, hl, blur, hl);
+      }
+    }
+
+    if (wall.mode === 'spin') drawScanLine(now, W, H);
+  }
+
+  function drawCard(pIdx, x, y, w, h, alpha, grow, hl, blur, showName) {
+    const p = participants[pIdx];
+    const cw = w * grow, ch = h * grow;
+    const cx = x + (w - cw) / 2, cy = y + (h - ch) / 2;
+    const rad = CONFIG.wall.cardRadius;
+
+    wallCtx.save();
+    if (blur) wallCtx.filter = 'blur(2px)';
+    wallCtx.globalAlpha = alpha;
+    roundedRect(wallCtx, cx, cy, cw, ch, rad);
+    wallCtx.clip();
+    wallCtx.fillStyle = '#3a0d12';
+    wallCtx.fillRect(cx, cy, cw, ch);
+    const img = avatarImgs[pIdx];
+    if (img && img.complete && img.naturalWidth) coverDraw(wallCtx, img, cx, cy, cw, ch);
+    else {
+      wallCtx.fillStyle = '#c9a44a';
+      wallCtx.fillRect(cx, cy, cw, ch);
+      wallCtx.fillStyle = '#3a0d0d';
+      wallCtx.font = '700 ' + (Math.min(cw, ch) * 0.5) + 'px "Noto Sans SC", sans-serif';
+      wallCtx.textAlign = 'center'; wallCtx.textBaseline = 'middle';
+      wallCtx.fillText((p.name || '?')[0], x + w / 2, y + h / 2);
+    }
+    wallCtx.restore();
+
+    wallCtx.save();
+    wallCtx.globalAlpha = alpha;
+    roundedRect(wallCtx, cx, cy, cw, ch, rad);
+    wallCtx.lineWidth = Math.max(1, Math.min(cw, ch) * 0.03);
+    wallCtx.strokeStyle = hl ? '#ffe6a8' : 'rgba(247,210,122,0.45)';
+    wallCtx.stroke();
+    if (hl) {
+      wallCtx.shadowColor = '#ffd766'; wallCtx.shadowBlur = 26;
+      wallCtx.lineWidth = Math.max(2, Math.min(cw, ch) * 0.06);
+      wallCtx.strokeStyle = '#ffe6a8';
+      wallCtx.stroke();
+      wallCtx.shadowBlur = 0;
+    }
+    wallCtx.restore();
+
+    // 姓名：仅中奖聚焦高亮时显示在卡片下方
+    if (showName) {
+      wallCtx.save();
+      wallCtx.globalAlpha = alpha;
+      wallCtx.font = '700 16px "Noto Sans SC", sans-serif';
+      wallCtx.textAlign = 'center'; wallCtx.textBaseline = 'top';
+      wallCtx.fillStyle = '#ffe6a8';
+      wallCtx.shadowColor = 'rgba(0,0,0,0.85)'; wallCtx.shadowBlur = 6;
+      wallCtx.fillText(p.name, x + w / 2, cy + ch + 8);
+      wallCtx.restore();
+    }
+  }
+
+  function drawScanLine(now, W, H) {
+    const speed = 620, cycle = W + 320;
+    const x = ((now / 1000 * speed) % cycle) - 160;
+    const g = wallCtx.createLinearGradient(x - 90, 0, x + 90, 0);
+    g.addColorStop(0, 'rgba(247,210,122,0)');
+    g.addColorStop(0.5, 'rgba(255,230,168,0.5)');
+    g.addColorStop(1, 'rgba(247,210,122,0)');
+    wallCtx.fillStyle = g;
+    wallCtx.fillRect(x - 90, 0, 180, H);
+    wallCtx.fillStyle = 'rgba(255,240,200,0.45)';
+    wallCtx.fillRect(x - 1.5, 0, 3, H);
+  }
+
+  // =====================================================================
+  // 背景发光粒子（全屏）
+  // =====================================================================
+  const PALETTE = ['#ffd766', '#ffe6a8', '#ff9a3d', '#ff8a5c', '#fff2c9', '#ffb45e'];
+  let bgGlowSprites = [], bgStarSprites = [], bgParticles = [], bgLastTs = performance.now();
+
+  function hexRGBA(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  function makeGlowSprite(hex, size) {
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    g.addColorStop(0, hexRGBA(hex, 1));
+    g.addColorStop(0.3, hexRGBA(hex, 0.5));
+    g.addColorStop(1, hexRGBA(hex, 0));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
+    return c;
+  }
+  function makeStarSprite(hex, size) {
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const cx = size / 2, cy = size / 2;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, cx);
+    g.addColorStop(0, hexRGBA(hex, 1));
+    g.addColorStop(0.2, hexRGBA(hex, 0.55));
+    g.addColorStop(1, hexRGBA(hex, 0));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
+    const len = size * 0.5, lw = Math.max(1, size * 0.03);
+    ctx.lineWidth = lw; ctx.lineCap = 'round';
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const lg = ctx.createLinearGradient(cx, cy, cx + dx * len, cy + dy * len);
+      lg.addColorStop(0, hexRGBA(hex, 0.9));
+      lg.addColorStop(1, hexRGBA(hex, 0));
+      ctx.strokeStyle = lg;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + dx * len, cy + dy * len); ctx.stroke();
+    }
+    return c;
+  }
+  function initBgFx() {
+    const W = window.innerWidth, H = window.innerHeight;
+    bgGlowSprites = PALETTE.map(h => makeGlowSprite(h, 96));
+    bgStarSprites = PALETTE.map(h => makeStarSprite(h, 160));
+    bgParticles = [];
+    const ci = () => Math.floor(Math.random() * PALETTE.length);
+    for (let i = 0; i < 200; i++) bgParticles.push({ type: 'dust', x: Math.random() * W, y: Math.random() * H, vx: rnd(-6, 6), vy: rnd(-14, -3), r: rnd(0.8, 2.2), color: PALETTE[ci()], alpha: rnd(0.25, 0.8), tw: rnd(0.4, 1.6), twPhase: Math.random() * 6.28, swayAmp: rnd(4, 14), sway: rnd(0.4, 1.2), swayPhase: Math.random() * 6.28 });
+    for (let i = 0; i < 24; i++) bgParticles.push({ type: 'bokeh', x: Math.random() * W, y: Math.random() * H, vx: rnd(-4, 4), vy: rnd(-9, -2), r: rnd(3, 8), ci: ci(), alpha: rnd(0.35, 0.7), tw: rnd(0.2, 0.7), twPhase: Math.random() * 6.28, swayAmp: rnd(6, 18), sway: rnd(0.3, 0.8), swayPhase: Math.random() * 6.28 });
+    for (let i = 0; i < 6; i++) bgParticles.push({ type: 'star', x: Math.random() * W, y: Math.random() * H, vx: rnd(-2, 2), vy: rnd(-5, -1), r: rnd(9, 16), ci: ci(), alpha: rnd(0.5, 0.95), tw: rnd(0.15, 0.5), twPhase: Math.random() * 6.28, swayAmp: rnd(4, 10), sway: rnd(0.2, 0.6), swayPhase: Math.random() * 6.28 });
+  }
+  function updateBgFx(now) {
+    const dt = Math.min(60, now - bgLastTs) / 1000;
+    bgLastTs = now;
+    const W = window.innerWidth, H = window.innerHeight;
+    const t = now / 1000;
+    for (const p of bgParticles) {
+      p.x += (p.vx + Math.sin(t * p.sway + p.swayPhase) * p.swayAmp) * dt;
+      p.y += p.vy * dt;
+      if (p.y < -24) { p.y = H + 24; p.x = Math.random() * W; }
+      if (p.x < -24) p.x = W + 24; else if (p.x > W + 24) p.x = -24;
+    }
+  }
+  function renderBgFx(now) {
+    const W = window.innerWidth, H = window.innerHeight;
+    bgFxCtx.clearRect(0, 0, W, H);
+    const t = now / 1000;
+    for (const p of bgParticles) {
+      const a = p.alpha * (0.55 + 0.45 * Math.sin(t * p.tw * Math.PI * 2 + p.twPhase));
+      if (p.type === 'dust') {
+        bgFxCtx.globalAlpha = a; bgFxCtx.fillStyle = p.color;
+        bgFxCtx.beginPath(); bgFxCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2); bgFxCtx.fill();
+      } else if (p.type === 'bokeh') {
+        const s = p.r * 8;
+        bgFxCtx.globalAlpha = a;
+        bgFxCtx.drawImage(bgGlowSprites[p.ci], p.x - s / 2, p.y - s / 2, s, s);
+      } else if (p.type === 'star') {
+        const s = p.r * 9;
+        bgFxCtx.globalAlpha = a;
+        bgFxCtx.drawImage(bgStarSprites[p.ci], p.x - s / 2, p.y - s / 2, s, s);
+      }
+    }
+    bgFxCtx.globalAlpha = 1;
+  }
+
+  // =====================================================================
+  // 左下 / 右下角增强光点（上浮、漂浮、呼吸、十字星芒）
+  // =====================================================================
+  let bgCorner = [], cornerLastTs = performance.now();
+  function initCornerFx() {
+    const W = window.innerWidth, H = window.innerHeight;
+    const ci = () => Math.floor(Math.random() * PALETTE.length);
+    const sides = [
+      { baseX: 70, xMin: 4, xMax: 300 },
+      { baseX: W - 70, xMin: W - 300, xMax: W - 4 },
+    ];
+    bgCorner = [];
+    for (const s of sides) {
+      for (let i = 0; i < 32; i++) {
+        const type = i % 8 === 0 ? 'star' : (i % 3 === 0 ? 'bokeh' : 'dust');
+        bgCorner.push({
+          side: s, type,
+          x: s.baseX + rnd(-140, 140),
+          y: H - rnd(8, 330),
+          vy: rnd(-10, -2),
+          sway: rnd(0.3, 0.9), swayPhase: Math.random() * 6.28, swayAmp: rnd(12, 30),
+          drift: rnd(-2, 2),
+          r: type === 'dust' ? rnd(0.9, 2.4) : type === 'bokeh' ? rnd(3, 9) : rnd(8, 15),
+          ci: ci(), alpha: rnd(0.4, 0.9), tw: rnd(0.15, 0.6), twPhase: Math.random() * 6.28,
+        });
+      }
+    }
+  }
+  function updateCornerFx(now) {
+    const dt = Math.min(60, now - cornerLastTs) / 1000;
+    cornerLastTs = now;
+    const H = window.innerHeight, t = now / 1000;
+    for (const p of bgCorner) {
+      p.y += p.vy * dt;
+      const x = p.side.baseX + Math.sin(t * p.sway + p.swayPhase) * p.swayAmp + Math.sin(t * 0.4 + p.swayPhase) * p.drift * 3;
+      p.x = Math.max(p.side.xMin, Math.min(p.side.xMax, x));
+      if (p.y < H - 380) { p.y = H - rnd(4, 24); p.ci = Math.floor(Math.random() * PALETTE.length); }
+    }
+  }
+  function renderCornerFx(now) {
+    const t = now / 1000;
+    for (const p of bgCorner) {
+      const a = p.alpha * (0.55 + 0.45 * Math.sin(t * p.tw * Math.PI * 2 + p.twPhase));
+      if (p.type === 'dust') {
+        bgFxCtx.globalAlpha = a; bgFxCtx.fillStyle = PALETTE[p.ci];
+        bgFxCtx.beginPath(); bgFxCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2); bgFxCtx.fill();
+      } else if (p.type === 'bokeh') {
+        const s = p.r * 8;
+        bgFxCtx.globalAlpha = a;
+        bgFxCtx.drawImage(bgGlowSprites[p.ci], p.x - s / 2, p.y - s / 2, s, s);
+      } else if (p.type === 'star') {
+        const s = p.r * 9;
+        bgFxCtx.globalAlpha = a;
+        bgFxCtx.drawImage(bgStarSprites[p.ci], p.x - s / 2, p.y - s / 2, s, s);
+      }
+    }
+    bgFxCtx.globalAlpha = 1;
+  }
+
+  function loop(now) {
+    updateBgFx(now);
+    renderBgFx(now);
+    updateCornerFx(now);
+    renderCornerFx(now);
+    updateWall(now);
+    renderWall(now);
+    if (wall.mode === 'fly') renderFly(now);
+    if (fxActive) renderFx(now);
+    requestAnimationFrame(loop);
+  }
+
+  // =====================================================================
+  // 抽奖流程
+  // =====================================================================
+  function randInt(max) {
+    const buf = new Uint32Array(1);
+    const limit = Math.floor(0xFFFFFFFF / max) * max;
+    let v;
+    do { crypto.getRandomValues(buf); v = buf[0]; } while (v >= limit);
+    return v % max;
+  }
+  function pickSecure(arr, n) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = randInt(i + 1);
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a.slice(0, n);
+  }
+
+  function buildLandingSeq(pool, winners, base, flankGap) {
+    const M = pool.length;
+    const seq = new Array(M).fill(-1);
+    const used = new Set(winners);
+    const positions = winners.length === 1
+      ? [base]
+      : [mod(base - flankGap, M), base, mod(base + flankGap, M)];
+    positions.forEach((pos, i) => { seq[pos] = winners[i]; });
+    let fi = 0;
+    for (let i = 0; i < M; i++) {
+      if (seq[i] !== -1) continue;
+      while (used.has(pool[fi])) fi++;
+      seq[i] = pool[fi++];
+    }
+    return seq;
+  }
+
+  function startDraw() {
+    if (phase !== 'preview') return;
+    if (!participants.length) { toast('请先导入名单'); return; }
+    if (selectedPrize < 0) return;
+    const p = prizes[selectedPrize];
+    if (p.winners.length >= p.count) { toast(p.name + '已抽完'); return; }
+    activePrize = selectedPrize;
+    phase = 'exiting';
+    unlockAudio(spinAudio); unlockAudio(winAudio);
+    const btn = $('drawBtn'); btn.disabled = true;
+    $('prizePreview').classList.add('exiting');
+    setTimeout(() => {
+      $('prizePreview').hidden = true;
+      $('prizePreview').classList.remove('exiting');
+      beginSpin();
+    }, CONFIG.drawMotion.focusHoldMs);
+  }
+
+  function beginSpin() {
+    phase = 'spin';
+    $('sidebar').classList.add('hidden');
+    wallCanvas.classList.remove('blurred');
+    updateTopPrize();
+    wall.mode = 'spin';
+    wall.speed = 0;
+    wall.winners = [];
+    wall.winnerIdxSet = null;
+    wall.winnerXs = [];
+    playSpinAudio();
+    updateDrawBtn();
+  }
+
+  function stopDraw() {
+    if (phase !== 'spin') return;
+    stopSpinAudio();
+    const p = prizes[activePrize];
+    const remain = p.count - p.winners.length;
+    const n = Math.min(p.perDraw, remain);
+    const pool = computeRow2Pool();
+    const chosen = pickSecure(pool.map(idx => ({ idx })), n).map(o => o.idx);
+    chosen.forEach(i => p.winners.push({ name: participants[i].name, avatar: participants[i].avatar }));
+
+    const g = wall.layout;
+    const flankGap = CONFIG.wall.flankGap;
+    const spacing = g.base + CONFIG.wall.gap;
+
+    wall.decelFrom = wall.scroll;
+    wall.decelTo = Math.floor(wall.scroll) + CONFIG.drawMotion.decelCells + CONFIG.drawMotion.crawlCells;
+    const S = wall.decelTo;                       // 整数，停稳位置
+    const base = mod(-S, pool.length);            // 停稳时中央列显示 row2Seq[base]
+
+    wall.row2Seq = buildLandingSeq(pool, chosen, base, flankGap);
+    wall.winners = chosen;
+    wall.winnerIdxSet = new Set(chosen);
+    const flankScreen = g.R * Math.sin(flankGap * spacing / g.R);
+    wall.winnerXs = n === 1 ? [g.centerX] : [g.centerX - flankScreen, g.centerX, g.centerX + flankScreen];
+    wall.decelStart = performance.now();
+    wall.mode = 'decel';
+    phase = 'decel';
+    updateDrawBtn();
+    saveWinners();
+  }
+
+  function startFocus(now) {
+    wall.mode = 'focus';
+    wall.focusStart = now;
+    clearTimeout(wall.focusTimer);
+    wall.focusTimer = setTimeout(startFly, CONFIG.drawMotion.focusHoldMs);
+  }
+
+  function startFly() {
+    wall.mode = 'fly';
+    wall.flyStart = performance.now();
+    clearTimeout(wall.flyTimer);
+    wall.flyTimer = setTimeout(onRevealDone, CONFIG.drawMotion.flyDuration);
+  }
+
+  function onRevealDone() {
+    wall.mode = 'done';
+    phase = 'revealed';
+    fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    updateDrawBtn();
+    playWinAudio();
+    showWinnerPopup();
+    launchParticles();
+    renderSidebar();
+  }
+
+  function flyTargets(n) {
+    const g = wall.layout;
+    const cy = g.centerY;
+    if (n === 1) return [{ x: g.centerX, y: cy }];
+    const spread = 170;
+    return [
+      { x: g.centerX - spread, y: cy },
+      { x: g.centerX, y: cy },
+      { x: g.centerX + spread, y: cy },
+    ];
+  }
+
+  function renderFly(now) {
+    const W = window.innerWidth, H = window.innerHeight;
+    fxCtx.clearRect(0, 0, W, H);
+    const t = Math.min(1, (now - wall.flyStart) / CONFIG.drawMotion.flyDuration);
+    const e = easeOutCubic(t);
+    const g = wall.layout;
+    const targets = flyTargets(wall.winners.length);
+    for (let i = 0; i < wall.winners.length; i++) {
+      const sx = wall.winnerXs[i], sy = g.row2Y;
+      const tx = targets[i].x, ty = targets[i].y;
+      const x = sx + (tx - sx) * e, y = sy + (ty - sy) * e;
+      const size = 96 * (1 + 0.2 * e);
+      drawFlyWinner(wall.winners[i], x, y, size, Math.min(1, t * 1.5));
+    }
+  }
+
+  function drawFlyWinner(idx, x, y, size, alpha) {
+    const p = participants[idx];
+    fxCtx.save();
+    fxCtx.globalAlpha = alpha;
+    fxCtx.shadowColor = '#ffd766'; fxCtx.shadowBlur = 28;
+    const rad = size * 0.16;
+    roundedRect(fxCtx, x - size / 2, y - size / 2, size, size, rad);
+    fxCtx.clip();
+    const img = avatarImgs[idx];
+    if (img && img.complete && img.naturalWidth) coverDraw(fxCtx, img, x - size / 2, y - size / 2, size, size);
+    else {
+      fxCtx.fillStyle = '#c9a44a';
+      fxCtx.fillRect(x - size / 2, y - size / 2, size, size);
+      fxCtx.fillStyle = '#3a0d0d';
+      fxCtx.font = '700 ' + (size * 0.45) + 'px "Noto Sans SC", sans-serif';
+      fxCtx.textAlign = 'center'; fxCtx.textBaseline = 'middle';
+      fxCtx.fillText((p.name || '?')[0], x, y);
+    }
+    fxCtx.restore();
+
+    fxCtx.save();
+    fxCtx.globalAlpha = alpha;
+    roundedRect(fxCtx, x - size / 2, y - size / 2, size, size, rad);
+    fxCtx.lineWidth = 3; fxCtx.strokeStyle = '#ffe6a8';
+    fxCtx.shadowColor = '#ffd766'; fxCtx.shadowBlur = 20;
+    fxCtx.stroke();
+    fxCtx.shadowBlur = 0;
+    fxCtx.restore();
+
+    fxCtx.save();
+    fxCtx.globalAlpha = alpha;
+    fxCtx.font = '700 22px "Noto Sans SC", sans-serif';
+    fxCtx.textAlign = 'center'; fxCtx.textBaseline = 'top';
+    fxCtx.fillStyle = '#ffe6a8';
+    fxCtx.shadowColor = 'rgba(0,0,0,0.8)'; fxCtx.shadowBlur = 6;
+    fxCtx.fillText(p.name, x, y + size / 2 + 10);
+    fxCtx.restore();
+  }
+
+  function closePopup() {
+    $('popup').hidden = true;
+    wall.winners = [];
+    wall.winnerIdxSet = null;
+    wall.winnerXs = [];
+    wall.row2Seq = computeRow2Pool();
+    wall.mode = 'idle';
+    wall.speed = 0;
+    selectedPrize = -1;
+    activePrize = -1;
+    phase = 'idle';
+    wallCanvas.classList.remove('blurred');
+    $('sidebar').classList.remove('hidden');
+    $('prizePreview').hidden = true;
+    renderSidebar();
+    renderPrizePreview();
+    updateTopPrize();
+    updateDrawBtn();
+  }
+
+  // =====================================================================
+  // 侧边栏 + 奖品预览 + 顶部提示
+  // =====================================================================
+  function renderSidebar() {
+    const list = $('sbList'); list.innerHTML = '';
+    prizes.forEach((p, idx) => {
+      const remain = p.count - p.winners.length;
+      const done = remain <= 0;
+      const item = document.createElement('div');
+      item.className = 'sb-item' + (idx === selectedPrize ? ' active' : '') + (done ? ' done' : '');
+      item.innerHTML =
+        '<div class="s-name">' + esc(p.name) + '</div>' +
+        '<div class="s-count">' + (done ? '已抽完' : '剩余 ' + remain + ' / ' + p.count + ' 名') + '</div>';
+      item.addEventListener('click', () => {
+        if (done) { toast(p.name + '已抽完'); return; }
+        if (phase !== 'idle' && phase !== 'preview') return;
+        selectedPrize = idx;
+        phase = 'preview';
+        wallCanvas.classList.add('blurred');
+        renderSidebar();
+        renderPrizePreview();
+        updateTopPrize();
+        updateDrawBtn();
+      });
+      list.appendChild(item);
+    });
+  }
+
+  function renderPrizePreview() {
+    const pv = $('prizePreview');
+    if (selectedPrize < 0) { pv.hidden = true; return; }
+    const p = prizes[selectedPrize];
+    const remain = p.count - p.winners.length;
+    pv.hidden = false;
+    $('ppImg').src = p.image || PLACEHOLDER_IMG;
+    $('ppName').textContent = p.name;
+    $('ppDesc').textContent = p.desc;
+    $('ppCount').textContent = '名额 ×' + p.count + ' · 剩余 ' + remain;
+  }
+
+  function updateTopPrize() {
+    const tp = $('topPrize');
+    if (selectedPrize >= 0 && (phase === 'preview' || phase === 'exiting')) {
+      const p = prizes[selectedPrize];
+      tp.textContent = p.name + ' · 剩余 ' + (p.count - p.winners.length) + ' 名';
+      tp.hidden = false;
+    } else {
+      tp.hidden = true;
+    }
+  }
+
+  function updateDrawBtn() {
+    const btn = $('drawBtn');
+    btn.classList.remove('stop');
+    if (phase === 'spin') { btn.textContent = '■ 停 止'; btn.disabled = false; btn.classList.add('stop'); }
+    else if (phase === 'decel') { btn.textContent = '…'; btn.disabled = true; }
+    else if (phase === 'revealed') { btn.textContent = '继 续'; btn.disabled = false; }
+    else if (selectedPrize >= 0) { btn.textContent = '开始抽奖 · ' + prizes[selectedPrize].name; btn.disabled = false; }
+    else { btn.textContent = nextAvailablePrize() < 0 ? '全部抽完' : '请先选择奖项'; btn.disabled = true; }
+  }
+
+  // =====================================================================
+  // 中奖弹窗 + 庆祝粒子
+  // =====================================================================
+  function showWinnerPopup() {
+    const p = prizes[activePrize];
+    $('popPrize').textContent = p.name + ' · ' + p.desc;
+    const w = $('popWinners'); w.innerHTML = '';
+    wall.winners.forEach(i => {
+      const pt = participants[i];
+      const d = document.createElement('div'); d.className = 'pop-w';
+      if (pt.avatar) { const im = document.createElement('img'); im.src = pt.avatar; d.appendChild(im); }
+      else { const c = document.createElement('div'); c.className = 'pop-w-av'; c.textContent = pt.name[0]; d.appendChild(c); }
+      const s = document.createElement('span'); s.textContent = pt.name; d.appendChild(s);
+      w.appendChild(d);
+    });
+    $('popImg').src = p.image || PLACEHOLDER_IMG;
+    $('popup').hidden = false;
+  }
+
+  function launchParticles() {
+    const W = window.innerWidth, H = window.innerHeight;
+    const colors = ['#ffd766', '#ff8a8a', '#ff9a3d', '#ffe6a8', '#ff6b5e', '#ffb45e'];
+    fxParticles = [];
+    for (let i = 0; i < CONFIG.particles.count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 3 + Math.random() * 9;
+      fxParticles.push({
+        x: W / 2, y: H / 2, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 3,
+        life: 1, decay: 0.008 + Math.random() * 0.02,
+        color: colors[Math.floor(Math.random() * colors.length)], size: 3 + Math.random() * 6,
+      });
+    }
+    fxActive = true;
+  }
+
+  function renderFx() {
+    const W = window.innerWidth, H = window.innerHeight;
+    fxCtx.globalCompositeOperation = 'destination-out';
+    fxCtx.fillStyle = 'rgba(0,0,0,0.18)';
+    fxCtx.fillRect(0, 0, W, H);
+    fxCtx.globalCompositeOperation = 'source-over';
+    let alive = false;
+    for (const p of fxParticles) {
+      p.vy += 0.25; p.x += p.vx; p.y += p.vy; p.life -= p.decay;
+      if (p.life <= 0) continue;
+      alive = true;
+      fxCtx.globalAlpha = Math.max(0, p.life);
+      fxCtx.fillStyle = p.color;
+      fxCtx.beginPath(); fxCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2); fxCtx.fill();
+    }
+    fxCtx.globalAlpha = 1;
+    if (!alive) { fxActive = false; fxCtx.clearRect(0, 0, W, H); }
+  }
+
+  // =====================================================================
+  // 荣誉榜
+  // =====================================================================
+  function renderDrawer() {
+    const list = $('drawerList'); list.innerHTML = '';
+    let any = false;
+    prizes.forEach(p => {
+      if (!p.winners.length) return;
+      any = true;
+      const g = document.createElement('div'); g.className = 'dr-group';
+      const h = document.createElement('div'); h.className = 'dr-group-h';
+      h.style.color = p.color; h.textContent = p.name + '（' + p.winners.length + '/' + p.count + '）';
+      g.appendChild(h);
+      p.winners.forEach(wn => {
+        const row = document.createElement('div'); row.className = 'dr-row';
+        if (wn.avatar) { const im = document.createElement('img'); im.src = wn.avatar; row.appendChild(im); }
+        else { const c = document.createElement('div'); c.className = 'dr-av'; c.textContent = wn.name[0]; row.appendChild(c); }
+        const s = document.createElement('span'); s.textContent = wn.name; row.appendChild(s);
+        g.appendChild(row);
+      });
+      list.appendChild(g);
+    });
+    if (!any) list.innerHTML = '<div style="color:rgba(255,233,201,0.5);text-align:center;padding:30px 0;">暂无中奖记录</div>';
+  }
+
+  function exportCSV() {
+    const rows = [['奖项', '姓名']];
+    prizes.forEach(p => p.winners.forEach(w => rows.push([p.name, w.name])));
+    const csv = '\ufeff' + rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = '中奖名单.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // =====================================================================
+  // 导入
+  // =====================================================================
+  function toast(msg) {
+    const t = $('imToast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  function applyNames(text) {
+    const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const names = [];
+    for (let l of lines) {
+      if (l.includes(',') || l.includes('\t')) l = l.split(/[,\t]/)[0];
+      const n = zhOnly(l) || l.trim();
+      if (n && n !== '姓名' && n !== 'name') names.push(n);
+    }
+    if (!names.length) { toast('未识别到姓名'); return; }
+    const old = {};
+    participants.forEach(p => { old[p.name] = p.avatar; });
+    participants = names.map(n => {
+      const ex = (EMBEDDED.participants || []).find(x => x.name === n);
+      return { name: n, avatar: old[n] || (ex ? ex.avatar : null) };
+    });
+    avatarImgs = participants.map(p => { const im = new Image(); if (p.avatar) im.src = p.avatar; return im; });
+    wall.row2Seq = computeRow2Pool();
+    safeSet('nl_participants', JSON.stringify(participants));
+    renderSidebar(); renderPrizePreview();
+    toast('已导入 ' + participants.length + ' 人');
+  }
+
+  function attachAvatars(files) {
+    const map = {};
+    for (const f of files) { const base = f.name.replace(/\.[^.]+$/, ''); map[zhOnly(base) || base] = f; }
+    let hit = 0;
+    participants.forEach(p => {
+      const k = zhOnly(p.name) || p.name;
+      if (map[k]) {
+        const f = map[k];
+        const reader = new FileReader();
+        reader.onload = () => {
+          p.avatar = reader.result;
+          const idx = participants.indexOf(p);
+          avatarImgs[idx] = new Image(); avatarImgs[idx].src = reader.result;
+          safeSet('nl_participants', JSON.stringify(participants));
+          toast('已匹配头像 ' + (++hit) + ' 人');
+        };
+        reader.readAsDataURL(f);
+      }
+    });
+    if (!hit) setTimeout(() => toast('未匹配到头像，请确认文件名与姓名一致'), 300);
+  }
+
+  function attachPrizeImages(files) {
+    const map = {};
+    for (const f of files) map[f.name.replace(/\.[^.]+$/, '')] = f;
+    let hit = 0;
+    prizes.forEach(p => {
+      if (map[p.name]) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          p.image = reader.result;
+          safeSet('nl_prize_images', JSON.stringify(Object.fromEntries(prizes.map(x => [x.name, x.image]).filter(([k, v]) => v))));
+          renderPrizePreview(); toast('已导入奖品图 ' + (++hit) + ' 张');
+        };
+        reader.readAsDataURL(map[p.name]);
+      }
+    });
+    if (!hit) setTimeout(() => toast('未匹配到奖品图，文件名需为「一等奖.jpg」等'), 300);
+  }
+
+  function saveWinners() {
+    const obj = {};
+    prizes.forEach(p => { obj[p.name] = p.winners.map(w => ({ name: w.name, avatar: w.avatar })); });
+    safeSet('nl_winners', JSON.stringify(obj));
+  }
+
+  // 重置
+  let resetArmed = false, resetTimer = null;
+  function resetLottery() {
+    if (!resetArmed) {
+      resetArmed = true;
+      const b = $('resetBtn');
+      b.textContent = '确认重置?'; b.classList.add('armed');
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => { resetArmed = false; b.textContent = '重置'; b.classList.remove('armed'); }, 3000);
+      return;
+    }
+    resetArmed = false;
+    const b = $('resetBtn'); b.textContent = '重置'; b.classList.remove('armed');
+    clearTimeout(resetTimer);
+    clearTimeout(wall.focusTimer); clearTimeout(wall.flyTimer);
+    stopSpinAudio();
+    if (winAudio) { try { winAudio.pause(); winAudio.currentTime = 0; } catch (e) {} }
+    prizes.forEach(p => { p.winners = []; });
+    safeSet('nl_winners', '{}');
+    selectedPrize = -1; activePrize = -1;
+    wall.winners = []; wall.winnerIdxSet = null; wall.winnerXs = [];
+    wall.row2Seq = computeRow2Pool();
+    wall.mode = 'idle'; wall.speed = 0;
+    phase = 'idle';
+    $('popup').hidden = true;
+    $('prizePreview').hidden = true;
+    wallCanvas.classList.remove('blurred');
+    $('sidebar').classList.remove('hidden');
+    renderSidebar(); renderPrizePreview(); updateTopPrize(); updateDrawBtn(); renderDrawer();
+    toast('已重置，可重新测试抽奖');
+  }
+
+  // =====================================================================
+  // 事件
+  // =====================================================================
+  $('drawBtn').addEventListener('click', () => {
+    if (phase === 'preview') startDraw();
+    else if (phase === 'spin') stopDraw();
+    else if (phase === 'revealed') closePopup();
+  });
+  $('popClose').addEventListener('click', closePopup);
+  $('importBtn').addEventListener('click', () => { $('importModal').hidden = false; });
+  $('imCancel').addEventListener('click', () => { $('importModal').hidden = true; });
+  $('imApply').addEventListener('click', () => { applyNames($('imNames').value); $('importModal').hidden = true; });
+  $('imCsv').addEventListener('change', (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => applyNames(r.result);
+    r.readAsText(f, 'utf-8');
+  });
+  $('imAvatarBtn').addEventListener('click', () => $('imAvatarInput').click());
+  $('imAvatarInput').addEventListener('change', (e) => attachAvatars(e.target.files));
+  $('imPrizeBtn').addEventListener('click', () => $('imPrizeInput').click());
+  $('imPrizeInput').addEventListener('change', (e) => attachPrizeImages(e.target.files));
+  $('rollBtn').addEventListener('click', () => { renderDrawer(); $('drawer').classList.add('open'); });
+  $('resetBtn').addEventListener('click', resetLottery);
+  $('drawerClose').addEventListener('click', () => $('drawer').classList.remove('open'));
+  $('exportBtn').addEventListener('click', exportCSV);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && $('importModal').hidden && $('popup').hidden) {
+      e.preventDefault();
+      if (phase === 'preview') startDraw();
+      else if (phase === 'spin') stopDraw();
+      else if (phase === 'revealed') closePopup();
+    }
+  });
+
+  // =====================================================================
+  // 启动
+  // =====================================================================
+  resize();
+  seed();
+  initAudio();
+  wallCanvas.classList.remove('blurred');
+  renderSidebar();
+  renderPrizePreview();
+  updateTopPrize();
+  updateDrawBtn();
+  renderDrawer();
+  requestAnimationFrame(loop);
+
+  // 调试钩子（供外部/冒烟测试读取内部状态）
+  window.__lottery = {
+    get phase() { return phase; },
+    get selectedPrize() { return selectedPrize; },
+    get activePrize() { return activePrize; },
+    get wallMode() { return wall.mode; },
+    get scroll() { return wall.scroll; },
+    get winners() { return wall.winners.slice(); },
+    get winnerXs() { return wall.winnerXs.slice(); },
+    get row2Seq() { return wall.row2Seq ? wall.row2Seq.slice() : null; },
+    get layout() { return wall.layout; },
+    get row2Pool() { return computeRow2Pool(); },
+  };
+})();
+</script>
+</body>
+</html>
